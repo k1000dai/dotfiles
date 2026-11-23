@@ -79,8 +79,8 @@
     pkgs.autoconf
 
     # other
-    # codex / claude-code / agy / herdr use their official standalone installers instead
-    # (script/lib/bootstrap-common.sh: sync_codex / sync_claude_code / sync_antigravity / sync_herdr)
+    # codex / claude-code / agy / herdr / t3 use their official standalone installers instead
+    # (script/lib/bootstrap-common.sh: sync_codex / sync_claude_code / sync_antigravity / sync_herdr / sync_t3code)
     #pkgs.codex
     #pkgs.claude-code
     pkgs.jq

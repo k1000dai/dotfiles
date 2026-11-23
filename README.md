@@ -185,9 +185,10 @@ manifest は次にあります。
 | `codex` | `sync_codex` | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` | `~/.local/bin/codex` |
 | `agy` | `sync_antigravity` | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | `~/.local/bin/agy` |
 | `herdr` | `sync_herdr` | `curl -fsSL https://herdr.dev/install.sh \| sh` | `~/.local/bin/herdr` |
+| `t3` (T3 Code) | `sync_t3code` | `curl -fsSL https://t3.codes/install.sh \| sh` | `~/.local/bin/t3` (本体は `~/.t3/runtime/versions/`) |
 
 - `@anthropic-ai/claude-code` / `@openai/codex` は npm 側では管理しません。既存の npm 版から standalone 版への移行は `update.sh` で行います。`config/npm/npm-global-packages.txt` に戻さないでください。
-- `uv` / `pixi` / `codex` / `agy` / `herdr` は nix (`pkgs.uv` / `pkgs.pixi` / `pkgs.codex` / `pkgs.herdr` など) でも入れません。`uv` は pixi global manifest にも入れません。`home.nix` の該当行はコメントアウトしてあります。
+- `uv` / `pixi` / `codex` / `agy` / `herdr` / `t3` は nix (`pkgs.uv` / `pkgs.pixi` / `pkgs.codex` / `pkgs.herdr` など) でも入れません。`uv` は pixi global manifest にも入れません。`home.nix` の該当行はコメントアウトしてあります。
 - codex installer は `~/.local/bin` が PATH に無いと shell profile (`~/.zprofile` など) に PATH ブロックを追記するため、`sync_codex` は installer 実行前に PATH を通します。また `CODEX_NON_INTERACTIVE=1` を渡してプロンプトを抑止します。
 - `uv` / `pixi` の installer には `UV_NO_MODIFY_PATH=1` / `PIXI_NO_PATH_UPDATE=1` を渡し、shell profile を書き換えさせません (PATH は `.zshrc` / `.bashrc` で管理)。
 - `update.sh` では、`uv` / `pixi` は導入先のバイナリで `uv self update` / `pixi self-update` を実行します。PATH 上の別バイナリや package manager を指す symlink は更新対象にせず、導入先が symlink の場合は standalone installer で置き換えます。
@@ -196,7 +197,8 @@ manifest は次にあります。
 - `update.sh` では、`agy` (Antigravity CLI) は `~/.local/bin/agy` があれば、そのバイナリの `agy update` を実行します。PATH 上の別バイナリや symlink は更新対象にせず、導入先が symlink の場合は standalone installer で置き換えます。初回は `agy` を対話実行して Google アカウントでログインしてください。
 - `update.sh` では、`herdr` は導入先のバイナリで `herdr update` を実行します。[公式の注意事項](https://herdr.dev/docs/install/#update) に従い、PATH 上の別バイナリや package manager を指す symlink は更新対象にせず、導入先が symlink の場合は standalone installer で置き換えます。
 - `HERDR_INSTALL_DIR` を指定した場合、インストール・更新の両方で同じディレクトリを使います。更新時も同じ値を指定してください。省略時は `~/.local/bin` です。更新に失敗した場合はエラーを返し、別チャネルへの再インストールは行いません。
-- `SKIP_TOOL_INSTALL=1` で上記 6 CLI のインストール・更新をスキップできます。
+- `update.sh` では、`t3` (T3 Code CLI) は導入先の launcher で `t3 update` を実行します。PATH 上の別バイナリや symlink は更新対象にしません。background service の再起動は実行中の agent turn を止めるため `--yes` は渡さず、端末では確認が出ます。確認できない場合は旧版が動き続けるので `t3 service restart` で切り替えてください。installer は service やリモートアクセスを設定しません (`t3 up` は手動)。Intel macOS には CLI の配布が無いため導入をスキップします。`T3CODE_INSTALL_BIN_DIR` を指定した場合はインストール・更新の両方で同じ値を使ってください。
+- `SKIP_TOOL_INSTALL=1` で上記 7 CLI のインストール・更新をスキップできます。
 
 ### Agent 設定と hooks
 

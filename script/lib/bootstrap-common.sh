@@ -702,6 +702,50 @@ sync_herdr() {
   fi
 }
 
+sync_t3code() {
+  local mode="${1:-setup}"
+  local install_dir="${T3CODE_INSTALL_BIN_DIR:-${HOME}/.local/bin}"
+  local t3_bin="${install_dir}/t3"
+
+  if [[ "${SKIP_TOOL_INSTALL}" == "1" ]]; then
+    log "Skipping T3 Code standalone installer because SKIP_TOOL_INSTALL=1"
+    return 0
+  fi
+
+  if keep_installed_tool "${mode}" t3 "${t3_bin}"; then
+    return 0
+  fi
+
+  # T3 Code ships a standalone installer at https://t3.codes/install.sh which
+  # unpacks a release under ~/.t3/runtime/versions and writes a launcher script
+  # to ~/.local/bin/t3 (override: T3CODE_INSTALL_BIN_DIR). It is non-interactive,
+  # sets up no service or remote access, and does not touch shell profiles; it
+  # only prints a PATH hint, so make sure the directory is there first.
+  ensure_path "${install_dir}"
+
+  # `t3 update` only manages the installer's own launcher, so check that path
+  # explicitly instead of whatever `t3` resolves to on PATH. A symlink can point
+  # into a package manager's store; install a standalone copy in that case.
+  # No --yes on purpose: restarting the background service stops running agent
+  # turns, so t3 asks on a terminal and otherwise leaves the old version running
+  # until `t3 service restart`.
+  if [[ -x "${t3_bin}" && ! -L "${t3_bin}" ]]; then
+    log "Updating T3 Code via t3 update"
+    run "${t3_bin}" update
+    return
+  fi
+
+  # The official installer rejects Intel Macs (no t3 CLI release); only the
+  # desktop app exists there, so do not fail the whole bootstrap over it.
+  if [[ "$(current_os)" == "Darwin" && "$(uname -m)" == "x86_64" ]]; then
+    log "Skipping T3 Code CLI: no release for Intel macOS (use the desktop app)"
+    return 0
+  fi
+
+  log "Installing T3 Code via official standalone installer"
+  T3CODE_INSTALL_BIN_DIR="${install_dir}" safe_curl_run 'https://t3.codes/install.sh' 't3code'
+}
+
 confirm_install_nix() {
   local answer
 
@@ -866,6 +910,7 @@ setup_with_pixi() {
   sync_codex "${mode}"
   sync_antigravity "${mode}"
   sync_herdr "${mode}"
+  sync_t3code "${mode}"
   log "Pixi-based setup completed. Restart the shell or run: source ~/.zshrc"
 }
 
@@ -899,6 +944,7 @@ setup_with_nix() {
   sync_codex "${mode}"
   sync_antigravity "${mode}"
   sync_herdr "${mode}"
+  sync_t3code "${mode}"
   log "Nix-based setup completed."
 }
 

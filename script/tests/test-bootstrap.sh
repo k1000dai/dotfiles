@@ -123,6 +123,56 @@ export PATH
   pass 'herdr update failure propagates without reinstalling'
 )
 
+# T3 Code: installer for a missing or symlinked launcher, `t3 update` (never
+# --yes, which would restart the service mid-turn) for the managed launcher.
+(
+  unset T3CODE_INSTALL_BIN_DIR
+  stub_binary "$TEST_ROOT/shadow/t3" shadow-t3
+  safe_curl_run() {
+    printf 'installer:%s:%s\n' "$2" "$T3CODE_INSTALL_BIN_DIR" >> "$TEST_ROOT/calls"
+    [[ ":$PATH:" == *":$T3CODE_INSTALL_BIN_DIR:"* ]] || fail "launcher directory missing from PATH"
+  }
+  : > "$TEST_ROOT/calls"
+  sync_t3code setup
+  assert_calls ''
+  sync_t3code update
+  assert_calls "installer:t3code:$HOME/.local/bin"
+  pass 't3 setup keeps a PATH copy; update installs at the managed path'
+
+  T3CODE_INSTALL_BIN_DIR="$TEST_ROOT/t3 tools"
+  mkdir -p "$T3CODE_INSTALL_BIN_DIR"
+  ln -s "$TEST_ROOT/shadow/t3" "$T3CODE_INSTALL_BIN_DIR/t3"
+  : > "$TEST_ROOT/calls"
+  sync_t3code update
+  assert_calls "installer:t3code:$T3CODE_INSTALL_BIN_DIR"
+  rm "$T3CODE_INSTALL_BIN_DIR/t3"
+  stub_binary "$T3CODE_INSTALL_BIN_DIR/t3" managed-t3
+  : > "$TEST_ROOT/calls"
+  sync_t3code update
+  assert_calls 'managed-t3:update'
+  pass 't3 updates only the managed launcher, without --yes'
+
+  : > "$TEST_ROOT/calls"
+  SKIP_TOOL_INSTALL=1 sync_t3code update
+  DRY_RUN=1 sync_t3code update > "$TEST_ROOT/dry-t3"
+  assert_calls ''
+  pass 't3 skip and dry-run suppress execution'
+
+  stub_binary "$T3CODE_INSTALL_BIN_DIR/t3" failed-t3 23
+  status=0
+  sync_t3code update || status=$?
+  [[ "$status" == 23 ]] || fail "t3 update failure was masked: $status"
+  assert_calls 'failed-t3:update'
+  pass 't3 update failure propagates without reinstalling'
+
+  rm "$T3CODE_INSTALL_BIN_DIR/t3"
+  current_os() { printf 'Darwin\n'; }
+  uname() { printf 'x86_64\n'; }
+  safe_curl_run() { fail 'installer ran on Intel macOS'; }
+  sync_t3code update
+  pass 't3 is skipped on Intel macOS instead of failing the bootstrap'
+)
+
 # uv and pixi come from their official installers on both backends; a copy in a
 # package manager's store is kept by setup but never asked to self-update.
 (
@@ -339,9 +389,11 @@ for entrypoint in setup update; do
   grep -q 'sync-claude-settings.sh' "$TEST_ROOT/$entrypoint.log" || fail "$entrypoint missed Claude settings sync"
   if [[ "$entrypoint" == setup ]]; then
     grep -q 'Keeping installed herdr' "$TEST_ROOT/$entrypoint.log" || fail 'setup replaced the PATH herdr'
+    grep -q 'Keeping installed t3' "$TEST_ROOT/$entrypoint.log" || fail 'setup replaced the PATH t3'
     grep -q 'Keeping installed uv' "$TEST_ROOT/$entrypoint.log" || fail 'setup replaced the PATH uv'
   else
     grep -q 'herdr.dev/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed herdr'
+    grep -q 't3.codes/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed t3'
     grep -q 'astral.sh/uv/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed uv'
     grep -q 'pixi.sh/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed pixi'
   fi
