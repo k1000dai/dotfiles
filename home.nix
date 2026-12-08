@@ -29,8 +29,6 @@
     pkgs.yazi
 
     pkgs.tmux
-    # herdr uses its official installer (script/lib/bootstrap-common.sh: sync_herdr)
-    #pkgs.herdr
     pkgs.ffmpeg_7
     pkgs.wget
     pkgs.unar
@@ -79,8 +77,8 @@
     pkgs.autoconf
 
     # other
-    # codex / claude-code / agy / herdr / t3 use their official standalone installers instead
-    # (script/lib/bootstrap-common.sh: sync_codex / sync_claude_code / sync_antigravity / sync_herdr / sync_t3code)
+    # codex / claude-code / agy / t3 use their official standalone installers instead
+    # (script/lib/bootstrap-common.sh: sync_codex / sync_claude_code / sync_antigravity / sync_t3code)
     #pkgs.codex
     #pkgs.claude-code
     pkgs.jq
@@ -114,8 +112,6 @@
     ".claude/skills".source =
       config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dotfiles/config/ai-agents/skills";
     # File-level links leave room for integration-managed and local hooks.
-    ".claude/hooks/herdr-agent-state.sh".source =
-      config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dotfiles/config/claude/hooks/herdr-agent-state.sh";
     ".claude/hooks/pre-commit-stop.sh".source =
       config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dotfiles/config/claude/hooks/pre-commit-stop.sh";
     ".zshrc_extra".source = ./.zshrc;
@@ -144,8 +140,6 @@
     "lazygit".source = ./config/lazygit;
     "ghostty".source = ./config/ghostty;
     "wezterm".source = ./config/wezterm;
-    # link the file only: ~/.config/herdr also holds runtime state (sockets, logs)
-    "herdr/config.toml".source = ./config/herdr/config.toml;
   };
 
   home.sessionVariables = {

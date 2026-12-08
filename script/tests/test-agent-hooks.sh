@@ -112,7 +112,7 @@ run_hook "$payload"
 assert_skipped 'repository without pre-commit configuration'
 
 jq -e '.hooks.Stop[0].hooks[0].command == "sh \"$HOME/.claude/hooks/pre-commit-stop.sh\""
-  and .hooks.SessionStart[0].hooks[0].command == "sh \"$HOME/.claude/hooks/herdr-agent-state.sh\" session"' \
+  and (.hooks | has("SessionStart") | not)' \
   "$repo_root/config/claude/settings.json" >/dev/null || fail 'hook commands are not portable'
 
 printf '%s\n' 'PASS: agent hook regression tests'

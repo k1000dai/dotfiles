@@ -68,60 +68,9 @@ for outcome in success download-failure installer-failure; do
 done
 
 # Keep PATH shadows executable so accidentally dispatching to them is observable.
-stub_binary "$TEST_ROOT/shadow/herdr" shadow-herdr
 stub_binary "$TEST_ROOT/shadow/claude" shadow-claude
 PATH="$TEST_ROOT/shadow:$PATH"
 export PATH
-(
-  safe_curl_run() {
-    printf 'installer:%s:%s\n' "$2" "$HERDR_INSTALL_DIR" >> "$TEST_ROOT/calls"
-    [[ ":$PATH:" == *":$HERDR_INSTALL_DIR:"* ]] || fail "installer directory missing from PATH"
-  }
-  : > "$TEST_ROOT/calls"
-  sync_herdr update
-  assert_calls "installer:herdr:$HOME/.local/bin"
-  pass 'herdr installs at managed path despite PATH shadow'
-
-  HERDR_INSTALL_DIR="$TEST_ROOT/custom tools"
-  : > "$TEST_ROOT/calls"
-  sync_herdr update
-  assert_calls "installer:herdr:$HERDR_INSTALL_DIR"
-  stub_binary "$HERDR_INSTALL_DIR/herdr" managed-herdr
-  : > "$TEST_ROOT/calls"
-  sync_herdr update
-  assert_calls 'managed-herdr:update'
-  pass 'herdr honors custom install directory for install and update'
-
-  rm "$HERDR_INSTALL_DIR/herdr"
-  ln -s "$TEST_ROOT/shadow/herdr" "$HERDR_INSTALL_DIR/herdr"
-  : > "$TEST_ROOT/calls"
-  sync_herdr update
-  assert_calls "installer:herdr:$HERDR_INSTALL_DIR"
-  pass 'herdr never self-updates a package-manager symlink'
-
-  : > "$TEST_ROOT/calls"
-  SKIP_TOOL_INSTALL=1 sync_herdr update
-  assert_calls ''
-  # Restore the real wrapper to verify DRY_RUN suppresses downloads as well.
-  # shellcheck source=/dev/null
-  source "$BOOTSTRAP_LIB"
-  curl() { fail 'dry run downloaded an installer'; }
-  DRY_RUN=1 sync_herdr update > "$TEST_ROOT/dry-install"
-  [[ ! -s "$TEST_ROOT/calls" ]] || fail 'dry run executed herdr'
-  rm "$HERDR_INSTALL_DIR/herdr"
-  stub_binary "$HERDR_INSTALL_DIR/herdr" managed-herdr
-  DRY_RUN=1 sync_herdr update > "$TEST_ROOT/dry-update"
-  [[ ! -s "$TEST_ROOT/calls" ]] || fail 'dry run updated herdr'
-  pass 'herdr skip and dry-run suppress execution'
-
-  stub_binary "$HERDR_INSTALL_DIR/herdr" failed-herdr 23
-  safe_curl_run() { fail 'failed update fell back to installer'; }
-  status=0
-  sync_herdr update || status=$?
-  [[ "$status" == 23 ]] || fail "herdr update failure was masked: $status"
-  assert_calls 'failed-herdr:update'
-  pass 'herdr update failure propagates without reinstalling'
-)
 
 # T3 Code: installer for a missing or symlinked launcher, `t3 update` (never
 # --yes, which would restart the service mid-turn) for the managed launcher.
@@ -237,23 +186,29 @@ export PATH
   mkdir -p "$HOME/.codex"
   cp "$HOME/.codex-old" "$HOME/.codex/AGENTS.md"
   printf 'runtime state\n' > "$HOME/.config/herdr/runtime"
+  ln -s "$REPO_ROOT/config/claude/hooks/herdr-agent-state.sh" "$HOME/.claude/hooks/herdr-agent-state.sh"
+  ln -s "$REPO_ROOT/config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
   setup_links > /dev/null 2>&1
   for mapping in \
+    '.tmux.conf:.tmux.conf' \
     '.codex/AGENTS.md:config/codex/AGENTS.md' \
     '.claude/CLAUDE.md:config/claude/CLAUDE.md' \
     '.claude/skills:config/ai-agents/skills' \
     '.agents/skills/sanitize-artifacts:config/ai-agents/skills/sanitize-artifacts' \
-    '.claude/hooks/herdr-agent-state.sh:config/claude/hooks/herdr-agent-state.sh' \
     '.claude/hooks/pre-commit-stop.sh:config/claude/hooks/pre-commit-stop.sh'; do
     [[ "$(readlink "$HOME/${mapping%%:*}")" == "$REPO_ROOT/${mapping#*:}" ]] || fail "wrong link: $mapping"
   done
   cmp "$HOME/.codex-old" "$HOME/.codex/AGENTS.md.bak.regression"
   [[ ! -L "$HOME/.claude/settings.json" ]] || fail 'Claude settings linked back to shared source'
   [[ -d "$HOME/.agents/skills/keep-me" ]] || fail 'unmanaged skill lost'
-  [[ ! -L "$HOME/.config/herdr" && -f "$HOME/.config/herdr/runtime" ]] || fail 'herdr state replaced'
+  [[ ! -L "$HOME/.claude/hooks/herdr-agent-state.sh" && ! -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]] || fail 'obsolete herdr hook link remained'
+  [[ ! -L "$HOME/.config/herdr/config.toml" && ! -e "$HOME/.config/herdr/config.toml" ]] || fail 'obsolete herdr config link remained'
+  [[ ! -L "$HOME/.config/herdr" && -f "$HOME/.config/herdr/runtime" ]] || fail 'unrelated herdr state removed'
+  printf 'custom config\n' > "$HOME/.config/herdr/config.toml"
   setup_links > /dev/null 2>&1
+  [[ -f "$HOME/.config/herdr/config.toml" && ! -L "$HOME/.config/herdr/config.toml" ]] || fail 'user-owned herdr config removed'
   cmp "$HOME/.codex-old" "$HOME/.codex/AGENTS.md.bak.regression"
-  pass 'Linux links preserve backups, runtime state, and unmanaged skills on rerun'
+  pass 'Linux links preserve backups, unmanaged files, and remove obsolete herdr links'
 )
 
 (
@@ -270,7 +225,6 @@ export PATH
 # them nor migrates a working legacy npm installation.
 (
   PATH=/usr/bin:/bin:/usr/sbin:/sbin
-  unset HERDR_INSTALL_DIR
   rm "$HOME/.local/bin/claude"
   safe_curl_run() {
     local tool="$2"
@@ -281,15 +235,12 @@ export PATH
   : > "$TEST_ROOT/calls"
   sync_claude_code setup
   sync_codex setup
-  sync_herdr setup
   assert_calls 'installer:claude
-installer:codex
-installer:herdr'
+installer:codex'
 
   : > "$TEST_ROOT/calls"
   sync_claude_code setup
   sync_codex setup
-  sync_herdr setup
   assert_calls ''
   pass 'setup installs missing CLIs and keeps installed versions on rerun'
 
@@ -311,13 +262,12 @@ installer:herdr'
   pass 'setup preserves usable legacy npm CLIs without migration'
 
   # A PATH installation also counts, even when the managed destination is empty.
-  rm "$HOME/.local/bin/claude" "$HOME/.local/bin/codex" "$HOME/.local/bin/herdr"
+  rm "$HOME/.local/bin/claude" "$HOME/.local/bin/codex"
   PATH="$TEST_ROOT/shadow:$PATH"
   stub_binary "$TEST_ROOT/shadow/codex" shadow-codex
   : > "$TEST_ROOT/calls"
   sync_claude_code setup
   sync_codex setup
-  sync_herdr setup
   assert_calls ''
   pass 'setup preserves CLIs supplied by another package manager'
 
@@ -388,14 +338,15 @@ for entrypoint in setup update; do
   grep -q 'pixi global sync' "$TEST_ROOT/$entrypoint.log" || fail "$entrypoint missed pixi sync"
   grep -q 'sync-claude-settings.sh' "$TEST_ROOT/$entrypoint.log" || fail "$entrypoint missed Claude settings sync"
   if [[ "$entrypoint" == setup ]]; then
-    grep -q 'Keeping installed herdr' "$TEST_ROOT/$entrypoint.log" || fail 'setup replaced the PATH herdr'
     grep -q 'Keeping installed t3' "$TEST_ROOT/$entrypoint.log" || fail 'setup replaced the PATH t3'
     grep -q 'Keeping installed uv' "$TEST_ROOT/$entrypoint.log" || fail 'setup replaced the PATH uv'
   else
-    grep -q 'herdr.dev/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed herdr'
     grep -q 't3.codes/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed t3'
     grep -q 'astral.sh/uv/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed uv'
     grep -q 'pixi.sh/install.sh' "$TEST_ROOT/$entrypoint.log" || fail 'update missed pixi'
+  fi
+  if grep -qE 'herdr\.dev/install\.sh|(Installing|Updating|Keeping installed) herdr' "$TEST_ROOT/$entrypoint.log"; then
+    fail "$entrypoint dry run still referenced herdr"
   fi
   pass "$entrypoint pixi dry run on mocked Linux"
 done

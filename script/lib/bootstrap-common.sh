@@ -404,15 +404,25 @@ sync_claude_settings() {
     "${REPO_ROOT}/config/claude/settings.json" "${HOME}/.claude/settings.json"
 }
 
-# config/claude/agents was removed; drop the link an older setup created so
-# ~/.claude/agents does not dangle. Anything else at that path is left alone.
-remove_legacy_claude_agents_link() {
-  local target="${HOME}/.claude/agents"
+# Drop links that older setups created for removed repo paths so they do not
+# dangle. Anything else at the target path is left alone.
+remove_legacy_link() {
+  local target="$1"
+  local expected="$2"
 
-  if [[ -L "${target}" && "$(readlink "${target}")" == "${REPO_ROOT}/config/claude/agents" ]]; then
+  if [[ -L "${target}" && "$(readlink "${target}")" == "${expected}" ]]; then
     log "Removing obsolete link ${target}"
     run rm "${target}"
   fi
+}
+
+remove_legacy_claude_agents_link() {
+  remove_legacy_link "${HOME}/.claude/agents" "${REPO_ROOT}/config/claude/agents"
+}
+
+remove_legacy_herdr_links() {
+  remove_legacy_link "${HOME}/.claude/hooks/herdr-agent-state.sh" "${REPO_ROOT}/config/claude/hooks/herdr-agent-state.sh"
+  remove_legacy_link "${HOME}/.config/herdr/config.toml" "${REPO_ROOT}/config/herdr/config.toml"
 }
 
 setup_links() {
@@ -432,14 +442,12 @@ setup_links() {
   remove_legacy_claude_agents_link
   link_path "${REPO_ROOT}/config/ai-agents/skills" "${HOME}/.claude/skills"
   link_path "${REPO_ROOT}/config/ai-agents/skills/sanitize-artifacts" "${HOME}/.agents/skills/sanitize-artifacts"
-  link_path "${REPO_ROOT}/config/claude/hooks/herdr-agent-state.sh" "${HOME}/.claude/hooks/herdr-agent-state.sh"
+  remove_legacy_herdr_links
   link_path "${REPO_ROOT}/config/claude/hooks/pre-commit-stop.sh" "${HOME}/.claude/hooks/pre-commit-stop.sh"
 
   link_path "${REPO_ROOT}/config/nvim" "${HOME}/.config/nvim"
   link_path "${REPO_ROOT}/config/lazygit" "${HOME}/.config/lazygit"
   link_path "${REPO_ROOT}/config/ghostty" "${HOME}/.config/ghostty"
-  # link the file only: ~/.config/herdr also holds runtime state (sockets, logs)
-  link_path "${REPO_ROOT}/config/herdr/config.toml" "${HOME}/.config/herdr/config.toml"
   link_path "${manifest_source}" "${HOME}/.pixi/manifests/pixi-global.toml"
 
   case "$(current_os)" in
@@ -668,40 +676,6 @@ sync_antigravity() {
   fi
 }
 
-sync_herdr() {
-  local mode="${1:-setup}"
-  local install_dir="${HERDR_INSTALL_DIR:-${HOME}/.local/bin}"
-  local herdr_bin="${install_dir}/herdr"
-
-  if [[ "${SKIP_TOOL_INSTALL}" == "1" ]]; then
-    log "Skipping herdr standalone installer because SKIP_TOOL_INSTALL=1"
-    return 0
-  fi
-
-  if keep_installed_tool "${mode}" herdr "${herdr_bin}"; then
-    return 0
-  fi
-
-  # herdr ships a standalone installer at https://herdr.dev/install.sh which
-  # installs into ~/.local/bin/herdr (override: HERDR_INSTALL_DIR). It is
-  # non-interactive and does not touch shell profiles; it only warns when the
-  # directory is missing from PATH, so make sure it is there first.
-  ensure_path "${install_dir}"
-
-  # `herdr update` is only meant for installer-managed binaries, so check the
-  # installer path explicitly instead of whatever `herdr` resolves to on PATH
-  # (a nix/brew copy could shadow it).
-  # A symlink can point into a package manager's store; install a standalone
-  # copy in that case instead of asking it to update the managed target.
-  if [[ -x "${herdr_bin}" && ! -L "${herdr_bin}" ]]; then
-    log "Updating herdr via herdr update"
-    run "${herdr_bin}" update
-  else
-    log "Installing herdr via official standalone installer"
-    HERDR_INSTALL_DIR="${install_dir}" safe_curl_run 'https://herdr.dev/install.sh' 'herdr'
-  fi
-}
-
 sync_t3code() {
   local mode="${1:-setup}"
   local install_dir="${T3CODE_INSTALL_BIN_DIR:-${HOME}/.local/bin}"
@@ -909,7 +883,6 @@ setup_with_pixi() {
   sync_claude_code "${mode}"
   sync_codex "${mode}"
   sync_antigravity "${mode}"
-  sync_herdr "${mode}"
   sync_t3code "${mode}"
   log "Pixi-based setup completed. Restart the shell or run: source ~/.zshrc"
 }
@@ -943,7 +916,6 @@ setup_with_nix() {
   sync_claude_code "${mode}"
   sync_codex "${mode}"
   sync_antigravity "${mode}"
-  sync_herdr "${mode}"
   sync_t3code "${mode}"
   log "Nix-based setup completed."
 }

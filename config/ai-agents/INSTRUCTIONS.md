@@ -8,7 +8,6 @@
 
 - Global tools are managed in `~/.dotfiles`: prefer the existing nix/Home Manager setup; non-sudo Linux environments use `pixi global`. Make persistent tool changes there.
 - Use `uv` for Python projects and `uv run` for project commands. Use `pixi` for projects with a conda environment or non-PyPI dependencies. Follow the project's existing environment configuration.
-- Only control herdr when the task requires it and `HERDR_ENV=1`. Read `herdr --skill` first and use subcommands; bare `herdr` opens the TUI.
 
 # Git
 

@@ -184,21 +184,18 @@ manifest は次にあります。
 | `claude` | `sync_claude_code` | `curl -fsSL https://claude.ai/install.sh \| bash` | `~/.local/bin/claude` |
 | `codex` | `sync_codex` | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` | `~/.local/bin/codex` |
 | `agy` | `sync_antigravity` | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | `~/.local/bin/agy` |
-| `herdr` | `sync_herdr` | `curl -fsSL https://herdr.dev/install.sh \| sh` | `~/.local/bin/herdr` |
 | `t3` (T3 Code) | `sync_t3code` | `curl -fsSL https://t3.codes/install.sh \| sh` | `~/.local/bin/t3` (本体は `~/.t3/runtime/versions/`) |
 
 - `@anthropic-ai/claude-code` / `@openai/codex` は npm 側では管理しません。既存の npm 版から standalone 版への移行は `update.sh` で行います。`config/npm/npm-global-packages.txt` に戻さないでください。
-- `uv` / `pixi` / `codex` / `agy` / `herdr` / `t3` は nix (`pkgs.uv` / `pkgs.pixi` / `pkgs.codex` / `pkgs.herdr` など) でも入れません。`uv` は pixi global manifest にも入れません。`home.nix` の該当行はコメントアウトしてあります。
+- `uv` / `pixi` / `codex` / `agy` / `t3` は nix (`pkgs.uv` / `pkgs.pixi` / `pkgs.codex` など) でも入れません。`uv` は pixi global manifest にも入れません。`home.nix` の該当行はコメントアウトしてあります。
 - codex installer は `~/.local/bin` が PATH に無いと shell profile (`~/.zprofile` など) に PATH ブロックを追記するため、`sync_codex` は installer 実行前に PATH を通します。また `CODEX_NON_INTERACTIVE=1` を渡してプロンプトを抑止します。
 - `uv` / `pixi` の installer には `UV_NO_MODIFY_PATH=1` / `PIXI_NO_PATH_UPDATE=1` を渡し、shell profile を書き換えさせません (PATH は `.zshrc` / `.bashrc` で管理)。
 - `update.sh` では、`uv` / `pixi` は導入先のバイナリで `uv self update` / `pixi self-update` を実行します。PATH 上の別バイナリや package manager を指す symlink は更新対象にせず、導入先が symlink の場合は standalone installer で置き換えます。
 - `update.sh` では、`claude` は `~/.local/bin/claude` があれば、そのバイナリの `update` を実行します。PATH 上の別のインストールは更新対象にしません。
 - `update.sh` では、`codex` は [公式の更新手順](https://learn.chatgpt.com/docs/codex/cli) と同じく installer を再実行します。
 - `update.sh` では、`agy` (Antigravity CLI) は `~/.local/bin/agy` があれば、そのバイナリの `agy update` を実行します。PATH 上の別バイナリや symlink は更新対象にせず、導入先が symlink の場合は standalone installer で置き換えます。初回は `agy` を対話実行して Google アカウントでログインしてください。
-- `update.sh` では、`herdr` は導入先のバイナリで `herdr update` を実行します。[公式の注意事項](https://herdr.dev/docs/install/#update) に従い、PATH 上の別バイナリや package manager を指す symlink は更新対象にせず、導入先が symlink の場合は standalone installer で置き換えます。
-- `HERDR_INSTALL_DIR` を指定した場合、インストール・更新の両方で同じディレクトリを使います。更新時も同じ値を指定してください。省略時は `~/.local/bin` です。更新に失敗した場合はエラーを返し、別チャネルへの再インストールは行いません。
 - `update.sh` では、`t3` (T3 Code CLI) は導入先の launcher で `t3 update` を実行します。PATH 上の別バイナリや symlink は更新対象にしません。background service の再起動は実行中の agent turn を止めるため `--yes` は渡さず、端末では確認が出ます。確認できない場合は旧版が動き続けるので `t3 service restart` で切り替えてください。installer は service やリモートアクセスを設定しません (`t3 up` は手動)。Intel macOS には CLI の配布が無いため導入をスキップします。`T3CODE_INSTALL_BIN_DIR` を指定した場合はインストール・更新の両方で同じ値を使ってください。
-- `SKIP_TOOL_INSTALL=1` で上記 7 CLI のインストール・更新をスキップできます。
+- `SKIP_TOOL_INSTALL=1` で上記 6 CLI のインストール・更新をスキップできます。
 
 ### Agent 設定と hooks
 
@@ -231,7 +228,7 @@ Claude Code をオーケストレータとし、Codex CLI と Antigravity CLI �
 - 続きを頼むときは `run.sh -r <id>` で前回の会話を再開します。Codex は session id、agy は conversation id を stderr に出します (`-r last` は直近の会話ですが、並列実行中は曖昧になります)。
 - Claude Code の `permissions.allow` に `run.sh` と `codex exec` / `agy --print` を登録しているので、確認なしで呼べます。
 - skills ディレクトリは Codex 側には `sanitize-artifacts` だけをリンクしているため、Codex が自分自身や agy を再帰的に呼ぶことはありません。
-- hooks は `~/.claude/hooks/` にファイル単位でリンクします。herdr の生成管理 hook と独自の `pre-commit-stop.sh` を分けています。
+- hooks は `~/.claude/hooks/` にファイル単位でリンクします。独自の `pre-commit-stop.sh` を管理し、ローカル hook や他ツールの integration hook と共存できるようにしています。
 - Stop hook はイベントの `cwd` から Git root を解決し、`.pre-commit-config.yaml` と変更がある場合だけ検査します。サブディレクトリからの起動にも対応し、hook による継続時の再帰実行を避けます。
 
 ### Codex pet
@@ -260,7 +257,6 @@ uv tool install huggingface_hub
 | `config/lazygit` | Lazygit 設定 | `~/.config/lazygit` |
 | `config/ghostty` | Ghostty 設定 | `~/.config/ghostty` |
 | `config/wezterm` | WezTerm 設定 | `~/.config/wezterm` (nix のみ) |
-| `config/herdr/config.toml` | herdr 設定 (本体は `sync_herdr` で導入) | `~/.config/herdr/config.toml` (nix / pixi ともファイル単位リンク。`~/.config/herdr/` はランタイム状態を持つためディレクトリごとリンクしない) |
 | `config/yabai` / `config/skhd` | macOS の WM / hotkey | `~/.config/yabai` / `~/.config/skhd` |
 | `config/claude/settings.json` | Claude Code の共通設定 | `~/.claude/settings.json` (Home Manager activation / pixi bootstrap でマージ。ローカル状態は repo に戻さない) |
 | `config/claude/hooks/` | Claude Code hooks | `~/.claude/hooks/*.sh` (ファイル単位の out-of-store link) |

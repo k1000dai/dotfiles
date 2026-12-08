@@ -80,6 +80,36 @@ if sync_settings > /dev/null 2>&1; then fail 'project-specific environment was a
 [[ ! -d "$(dirname "$settings")" ]] || fail 'validation failure changed the destination'
 
 cp "$repo_root/config/claude/settings.json" "$shared"
+
+# Prune retired herdr SessionStart hooks while preserving other local SessionStart hooks.
+settings="$test_root/herdr-solo/settings.json"
+mkdir -p "$(dirname "$settings")"
+jq '.hooks.SessionStart = [
+  {matcher: "*", hooks: [{type: "command", command: "sh \"$HOME/.claude/hooks/herdr-agent-state.sh\" session", timeout: 10}]}
+]' "$shared" > "$settings"
+sync_settings
+jq -e '(.hooks | has("SessionStart") | not)
+  and .hooks.Stop[0].hooks[0].command == "sh \"$HOME/.claude/hooks/pre-commit-stop.sh\""' \
+  "$settings" >/dev/null || fail 'solo retired herdr hook was not pruned cleanly'
+[[ -f "$settings.bak.regression" ]] || fail 'pruning herdr hook skipped backup'
+sync_settings
+[[ ! -e "$settings.bak.regression.1" ]] || fail 'pruning herdr hook was not idempotent'
+
+settings="$test_root/herdr-mixed/settings.json"
+mkdir -p "$(dirname "$settings")"
+jq '.hooks.SessionStart = [
+  {matcher: "*", hooks: [
+    {type: "command", command: "bash '\''/Users/kohei/.claude/hooks/herdr-agent-state.sh'\'' session", timeout: 10},
+    {type: "command", command: "echo keep-same-matcher"}
+  ]},
+  {matcher: "startup", hooks: [{type: "command", command: "echo keep-other-matcher"}]}
+]' "$shared" > "$settings"
+sync_settings
+jq -e '(.hooks.SessionStart | length) == 2
+  and .hooks.SessionStart[0].hooks == [{type: "command", command: "echo keep-same-matcher"}]
+  and .hooks.SessionStart[1].hooks == [{type: "command", command: "echo keep-other-matcher"}]' \
+  "$settings" >/dev/null || fail 'local SessionStart hooks were not preserved alongside pruned herdr hook'
+
 settings="$test_root/dry-run/settings.json"
 DRY_RUN=1 sync_settings > /dev/null
 [[ ! -d "$(dirname "$settings")" ]] || fail 'dry run changed the destination'

@@ -31,8 +31,13 @@ trap 'rm -f "$settings_tmpfile"' EXIT
 # Objects merge recursively. Shared scalar/array values win; keys absent from
 # the shared file (including app-generated environment state) stay local.
 # Permission rule lists are unions, so rules Claude Code saved locally survive
-# alongside shared rules.
+# alongside shared rules. Also prune the retired herdr SessionStart hook so
+# existing machines do not call the removed hook script.
 jq -S -n --slurpfile shared "$shared_settings" --slurpfile existing "$existing_settings" '
+  def is_legacy_herdr_hook:
+    type == "object"
+    and (.command? | type == "string")
+    and (.command | test("/\\.claude/hooks/herdr-agent-state\\.sh([[:space:]\"\\x27]|$)"));
   ($existing[0] // {}) as $local
   | ($local * $shared[0])
   | reduce ("allow", "ask", "deny") as $kind (.;
@@ -41,7 +46,20 @@ jq -S -n --slurpfile shared "$shared_settings" --slurpfile existing "$existing_s
       | if $rules == null then . else
           .permissions[$kind] = ($rules
             | reduce .[] as $rule ([]; if index([$rule]) then . else . + [$rule] end))
-        end)' > "$settings_tmpfile"
+        end)
+  | if (.hooks?.SessionStart? | type) == "array"
+      and (.hooks.SessionStart | any(type == "object" and (.hooks? | type) == "array" and (.hooks | any(is_legacy_herdr_hook))))
+    then
+      .hooks.SessionStart |= map(
+        if type == "object" and (.hooks? | type) == "array" and (.hooks | any(is_legacy_herdr_hook)) then
+          .hooks |= map(select(is_legacy_herdr_hook | not))
+          | select((.hooks | length) > 0)
+        else .
+        end
+      )
+      | if (.hooks.SessionStart | length) == 0 then del(.hooks.SessionStart) else . end
+    else .
+    end' > "$settings_tmpfile"
 
 if [[ ! -L "$local_settings" ]] && cmp -s "$settings_tmpfile" "$local_settings"; then
   exit 0
